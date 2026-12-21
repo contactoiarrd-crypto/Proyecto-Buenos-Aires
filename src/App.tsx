@@ -206,7 +206,16 @@ export default function App() {
                   <span>Monitoreo Hidrometeorológico y Eólico · 135 Municipios</span>
                 </h1>
                 <span className="flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-950/90 text-amber-300 border border-amber-700/80 rounded-full text-[11px] font-mono font-bold shadow-sm">
-                  📍 {alertCount.localCount} REPORTE LOCAL
+                  <span>📍 {alertCount.localCount} REPORTE LOCAL</span>
+                  {alertCount.localCount > 0 && (
+                    <button
+                      onClick={handleClearAllReports}
+                      title="Quitar todos los reportes locales y volver los 135 municipios a Open-Meteo"
+                      className="ml-1 px-1.5 py-0.2 bg-amber-500/20 hover:bg-red-600 text-amber-200 hover:text-white rounded-full text-[10px] transition-colors cursor-pointer"
+                    >
+                      × Limpiar
+                    </button>
+                  )}
                 </span>
                 <span className="flex items-center gap-1.5 px-2.5 py-0.5 bg-sky-950/90 text-sky-300 border border-sky-700/80 rounded-full text-[11px] font-mono font-bold shadow-sm">
                   🛰️ {alertCount.openMeteoCount} OPEN-METEO

@@ -1,7 +1,7 @@
 import { Municipality, MunicipalityStatus, HourlyPoint, WeatherMetrics, RiskEvaluation, RiskTriggerType, FieldReportOverride } from '../types/satp';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
-const FIELD_REPORTS_STORAGE_KEY = 'satp_ba_field_reports_v3';
+const FIELD_REPORTS_STORAGE_KEY = 'satp_ba_field_reports_v4';
 
 // Vigencia máxima estricta de cualquier reporte local: 24 horas exactas (en milisegundos)
 export const FIELD_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -55,13 +55,12 @@ function withExpirationTimestamps(report: FieldReportOverride, nowMs: number = D
 export function getFieldReports(): Record<string, FieldReportOverride> {
   const nowMs = Date.now();
   try {
-    // Limpieza única de claves legadas de versiones anteriores con datos de prueba
-    if (localStorage.getItem('satp_ba_field_reports_v2') !== null) {
-      localStorage.removeItem('satp_ba_field_reports_v2');
-      localStorage.removeItem('satp_ba_default_pinto_seeded_v2');
-    }
-    if (localStorage.getItem('satp_ba_field_reports_v1') !== null) {
-      localStorage.removeItem('satp_ba_field_reports_v1');
+    // Limpieza automática de cualquier clave legada (v1, v2, v3 o semillas de prueba previas)
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('satp_ba_') && k !== FIELD_REPORTS_STORAGE_KEY) {
+        localStorage.removeItem(k);
+      }
     }
 
     const raw = localStorage.getItem(FIELD_REPORTS_STORAGE_KEY);
