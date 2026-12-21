@@ -1,0 +1,6 @@
+{
+  "name": "SATP-BA: Alerta Temprana Pluviométrica",
+  "description": "Sistema de Alerta Temprana Pluviométrica y Gestión del Riesgo Hidrometeorológico para la Provincia de Buenos Aires.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
