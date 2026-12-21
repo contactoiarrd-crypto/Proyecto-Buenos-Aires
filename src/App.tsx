@@ -69,11 +69,7 @@ export default function App() {
           const found = liveStatuses.find(s => s.municipality.id === prev.municipality.id);
           return found || liveStatuses[0];
         }
-        // Priorizar General Pinto o el municipio con mayor lluvia registrada en las últimas 24h
-        const generalPinto = liveStatuses.find(s => s.municipality.id === 'general-pinto');
-        if (generalPinto && generalPinto.fieldReport) {
-          return generalPinto;
-        }
+        // Priorizar el municipio con mayor lluvia registrada en las últimas 24h
         const sortedByPast24h = [...liveStatuses].sort((a, b) => b.metrics.rainPast24h - a.metrics.rainPast24h);
         if (sortedByPast24h[0] && sortedByPast24h[0].metrics.rainPast24h > 0) {
           return sortedByPast24h[0];

@@ -1,8 +1,7 @@
 import { Municipality, MunicipalityStatus, HourlyPoint, WeatherMetrics, RiskEvaluation, RiskTriggerType, FieldReportOverride } from '../types/satp';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
-const FIELD_REPORTS_STORAGE_KEY = 'satp_ba_field_reports_v2';
-const FIELD_REPORTS_SEEDED_KEY = 'satp_ba_default_pinto_seeded_v2';
+const FIELD_REPORTS_STORAGE_KEY = 'satp_ba_field_reports_v3';
 
 // Vigencia máxima estricta de cualquier reporte local: 24 horas exactas (en milisegundos)
 export const FIELD_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -56,32 +55,16 @@ function withExpirationTimestamps(report: FieldReportOverride, nowMs: number = D
 export function getFieldReports(): Record<string, FieldReportOverride> {
   const nowMs = Date.now();
   try {
-    const raw = localStorage.getItem(FIELD_REPORTS_STORAGE_KEY);
-    const alreadySeeded = localStorage.getItem(FIELD_REPORTS_SEEDED_KEY);
-
-    if (!raw && !alreadySeeded) {
-      // Semilla inicial para General Pinto con vigencia de 24 horas desde su carga
-      const initialPinto: FieldReportOverride = withExpirationTimestamps(
-        {
-          municipalityId: 'general-pinto',
-          rainPast24h: 70.0,
-          peakPast24h: 42.0,
-          maxWindPast24h: 88.0,
-          source: 'Reporte Oficial Municipio de General Pinto / Pluviómetro Defensa Civil',
-          notes:
-            'Tormenta convectiva severa puntual sobre el partido: 70 mm medidos en pluviómetro municipal y ráfagas muy fuertes (núcleo sub-grilla no captado por modelo satelital GFS/IFS).',
-          reportedAt: new Date(nowMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
-        },
-        nowMs
-      );
-      const initialMap: Record<string, FieldReportOverride> = {
-        'general-pinto': initialPinto
-      };
-      localStorage.setItem(FIELD_REPORTS_STORAGE_KEY, JSON.stringify(initialMap));
-      localStorage.setItem(FIELD_REPORTS_SEEDED_KEY, 'true');
-      return initialMap;
+    // Limpieza única de claves legadas de versiones anteriores con datos de prueba
+    if (localStorage.getItem('satp_ba_field_reports_v2') !== null) {
+      localStorage.removeItem('satp_ba_field_reports_v2');
+      localStorage.removeItem('satp_ba_default_pinto_seeded_v2');
+    }
+    if (localStorage.getItem('satp_ba_field_reports_v1') !== null) {
+      localStorage.removeItem('satp_ba_field_reports_v1');
     }
 
+    const raw = localStorage.getItem(FIELD_REPORTS_STORAGE_KEY);
     if (!raw) return {};
 
     const parsed: Record<string, FieldReportOverride> = JSON.parse(raw);
@@ -122,7 +105,6 @@ export function saveFieldReport(report: FieldReportOverride): Record<string, Fie
       updated[normalized.municipalityId] = normalized;
     }
     localStorage.setItem(FIELD_REPORTS_STORAGE_KEY, JSON.stringify(updated));
-    localStorage.setItem(FIELD_REPORTS_SEEDED_KEY, 'true');
     return updated;
   } catch {
     return { [normalized.municipalityId]: normalized };
@@ -144,7 +126,6 @@ export function saveBulkFieldReports(
       }
     });
     localStorage.setItem(FIELD_REPORTS_STORAGE_KEY, JSON.stringify(updated));
-    localStorage.setItem(FIELD_REPORTS_SEEDED_KEY, 'true');
     return updated;
   } catch {
     const fallback: Record<string, FieldReportOverride> = {};
@@ -163,7 +144,6 @@ export function removeFieldReport(municipalityId: string): Record<string, FieldR
     const current = getFieldReports();
     delete current[municipalityId];
     localStorage.setItem(FIELD_REPORTS_STORAGE_KEY, JSON.stringify(current));
-    localStorage.setItem(FIELD_REPORTS_SEEDED_KEY, 'true');
     return current;
   } catch {
     return {};
@@ -173,7 +153,6 @@ export function removeFieldReport(municipalityId: string): Record<string, FieldR
 export function clearAllFieldReports(): Record<string, FieldReportOverride> {
   try {
     localStorage.setItem(FIELD_REPORTS_STORAGE_KEY, JSON.stringify({}));
-    localStorage.setItem(FIELD_REPORTS_SEEDED_KEY, 'true');
     return {};
   } catch {
     return {};
