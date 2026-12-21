@@ -10,7 +10,8 @@ import {
   MapPin, 
   AlertTriangle,
   X,
-  Droplets
+  Droplets,
+  Radio
 } from 'lucide-react';
 
 interface SATPMapProps {
@@ -45,6 +46,11 @@ export const SATPMap: React.FC<SATPMapProps> = ({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const rainingNowCount = useMemo(
+    () => statuses.filter((s) => s.metrics.isRainingNow).length,
+    [statuses]
+  );
 
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -208,20 +214,33 @@ export const SATPMap: React.FC<SATPMapProps> = ({
       {/* Barra Superior Integrada: Capas + Buscador de los 135 Municipios */}
       <div className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
         {/* Selector de Capas */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900/95 backdrop-blur-md rounded-lg border border-slate-700 shadow-xl pointer-events-auto">
-          <div className="flex items-center gap-1.5 px-2 text-xs text-slate-400 font-medium">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-900/95 backdrop-blur-md rounded-lg border border-slate-700 shadow-xl pointer-events-auto">
+          <div className="flex items-center gap-1 px-1.5 text-xs text-slate-400 font-medium">
             <Layers className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="hidden sm:inline">Capa:</span>
           </div>
           <button
+            onClick={() => setMapLayer('live_now')}
+            className={`px-2 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+              mapLayer === 'live_now'
+                ? 'bg-cyan-400 text-slate-950 shadow-sm'
+                : 'text-cyan-300 hover:text-white bg-cyan-950/50 border border-cyan-800/60'
+            }`}
+          >
+            {rainingNowCount > 0 && (
+              <span className={`w-2 h-2 rounded-full animate-pulse ${mapLayer === 'live_now' ? 'bg-slate-950' : 'bg-cyan-400'}`} />
+            )}
+            <Radio className="w-3 h-3" />
+            <span>Ahora ({rainingNowCount})</span>
+          </button>
+          <button
             onClick={() => setMapLayer('forecast_24h')}
-            className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
               mapLayer === 'forecast_24h'
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow-sm'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Pronóstico 24h
+            Pron. 24h
           </button>
           <button
             onClick={() => setMapLayer('forecast_48h')}
@@ -505,39 +524,52 @@ export const SATPMap: React.FC<SATPMapProps> = ({
               const isHovered = hoveredStatus?.municipality.id === municipality.id;
 
               // Cálculo de radio según capa seleccionada
+              const isLiveNowLayer = mapLayer === 'live_now';
               let valRain = 0;
-              let labelRain = '';
-              if (mapLayer === 'forecast_24h') {
+              if (isLiveNowLayer) {
+                valRain = metrics.currentPrecipitationMm;
+              } else if (mapLayer === 'forecast_24h') {
                 valRain = metrics.rainForecast24h;
-                labelRain = `${valRain} mm (Pron. 24h)`;
               } else if (mapLayer === 'forecast_48h') {
                 valRain = metrics.rainForecast48h;
-                labelRain = `${valRain} mm (Pron. 48h)`;
               } else if (mapLayer === 'forecast_72h') {
                 valRain = metrics.rainForecast72h;
-                labelRain = `${valRain} mm (Pron. 72h)`;
               } else if (mapLayer === 'observed_24h') {
                 valRain = metrics.rainPast24h;
-                labelRain = `${valRain} mm (Obs. 24h)`;
               } else if (mapLayer === 'observed_48h') {
                 valRain = metrics.rainPast48h;
-                labelRain = `${valRain} mm (Obs. 48h)`;
               } else {
                 valRain = Math.max(metrics.maxWindGusts, metrics.maxWindPast24h);
-                labelRain = `${valRain} km/h (Ráfaga Máx)`;
               }
 
-              const hasRainInLayer = mapLayer === 'wind_gusts' ? valRain >= 50 : valRain > 0;
-              const baseRadius =
-                mapLayer === 'wind_gusts'
-                  ? Math.max(4, Math.min(14, Math.round(valRain / 10)))
-                  : hasRainInLayer
-                  ? Math.max(6, Math.min(15, Math.round(valRain / 4) + 6))
-                  : 3.5;
+              const hasRainInLayer = isLiveNowLayer
+                ? metrics.isRainingNow
+                : mapLayer === 'wind_gusts'
+                ? valRain >= 50
+                : valRain > 0;
+
+              const baseRadius = isLiveNowLayer
+                ? metrics.isRainingNow
+                  ? Math.max(7, Math.min(16, Math.round(valRain * 2.5) + 7))
+                  : 3
+                : mapLayer === 'wind_gusts'
+                ? Math.max(4, Math.min(14, Math.round(valRain / 10)))
+                : hasRainInLayer
+                ? Math.max(6, Math.min(15, Math.round(valRain / 4) + 6))
+                : 3.5;
               const radius = isSelected ? baseRadius + 3 : isHovered ? baseRadius + 2 : baseRadius;
 
               const isSevere = risk.level === 'ROJO' || risk.level === 'NARANJA';
               const isObservedLayer = mapLayer === 'observed_24h' || mapLayer === 'observed_48h';
+              const nodeFill = isLiveNowLayer
+                ? metrics.isRainingNow
+                  ? isSevere
+                    ? risk.colorHex
+                    : '#06b6d4'
+                  : '#334155'
+                : isObservedLayer && hasRainInLayer && risk.level === 'VERDE'
+                ? '#0ea5e9'
+                : risk.colorHex;
 
               return (
                 <g
@@ -550,8 +582,31 @@ export const SATPMap: React.FC<SATPMapProps> = ({
                   onMouseEnter={() => setHoveredStatus(status)}
                   onMouseLeave={() => setHoveredStatus(null)}
                 >
+                  {/* Halo radar en tiempo real cuando está lloviendo AHORA */}
+                  {isLiveNowLayer && metrics.isRainingNow && (
+                    <>
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={radius + 8}
+                        fill="#06b6d4"
+                        opacity="0.22"
+                        stroke="#22d3ee"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 2"
+                      />
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={radius + 4}
+                        fill="#22d3ee"
+                        opacity="0.35"
+                      />
+                    </>
+                  )}
+
                   {/* Halo celeste para municipios que registraron lluvia (> 0 mm) en la capa activa */}
-                  {hasRainInLayer && !isSevere && (
+                  {!isLiveNowLayer && hasRainInLayer && !isSevere && (
                     <circle
                       cx={pt.x}
                       cy={pt.y}
@@ -564,7 +619,7 @@ export const SATPMap: React.FC<SATPMapProps> = ({
                   )}
 
                   {/* Halo exterior pulsante para alertas Rojas y Naranjas */}
-                  {isSevere && (
+                  {!isLiveNowLayer && isSevere && (
                     <circle
                       cx={pt.x}
                       cy={pt.y}
@@ -589,40 +644,63 @@ export const SATPMap: React.FC<SATPMapProps> = ({
                     />
                   )}
 
-                  {/* Nodo central semaforizado (o celeste intenso si registró lluvia en capa observada pero sigue en nivel verde) */}
+                  {/* Nodo central semaforizado / radar en vivo */}
                   <circle
                     cx={pt.x}
                     cy={pt.y}
                     r={radius}
-                    fill={isObservedLayer && hasRainInLayer && risk.level === 'VERDE' ? '#0ea5e9' : risk.colorHex}
+                    fill={nodeFill}
                     stroke={isSelected ? '#ffffff' : hasRainInLayer ? '#e0f2fe' : '#0f172a'}
                     strokeWidth={isSelected ? 1.5 : hasRainInLayer ? 1.2 : 0.8}
-                    opacity={hasRainInLayer || isSelected ? '0.98' : '0.55'}
+                    opacity={
+                      isLiveNowLayer
+                        ? metrics.isRainingNow || isSelected || isHovered
+                          ? '0.98'
+                          : '0.35'
+                        : hasRainInLayer || isSelected
+                        ? '0.98'
+                        : '0.55'
+                    }
                   />
 
-                  {/* Nombre del municipio (se muestra si está seleccionado, en hover, en zoom alto o si tiene lluvia considerable) */}
-                  {(isSelected || isHovered || zoom >= 1.6 || isSevere || (isObservedLayer && valRain >= 5)) && (
+                  {/* Nombre del municipio */}
+                  {(isSelected ||
+                    isHovered ||
+                    zoom >= 1.6 ||
+                    (isLiveNowLayer && metrics.isRainingNow) ||
+                    (!isLiveNowLayer && isSevere) ||
+                    (isObservedLayer && valRain >= 5)) && (
                     <g pointerEvents="none">
                       <rect
                         x={pt.x + 8}
                         y={pt.y - 12}
-                        width={municipality.nombre.length * 6.5 + 16}
+                        width={municipality.nombre.length * 6.5 + (isLiveNowLayer && metrics.isRainingNow ? 52 : 16)}
                         height={16}
                         fill="#090d16"
-                        opacity="0.9"
+                        opacity="0.92"
                         rx="3"
-                        stroke="#334155"
-                        strokeWidth="0.8"
+                        stroke={isLiveNowLayer && metrics.isRainingNow ? '#22d3ee' : '#334155'}
+                        strokeWidth="0.9"
                       />
                       <text
                         x={pt.x + 12}
                         y={pt.y}
-                        fill={isSelected ? '#38bdf8' : isSevere ? '#ffffff' : '#cbd5e1'}
+                        fill={
+                          isLiveNowLayer && metrics.isRainingNow
+                            ? '#67e8f9'
+                            : isSelected
+                            ? '#38bdf8'
+                            : isSevere
+                            ? '#ffffff'
+                            : '#cbd5e1'
+                        }
                         fontSize="9"
-                        fontWeight={isSelected || isSevere ? 'bold' : 'normal'}
+                        fontWeight={isSelected || isSevere || (isLiveNowLayer && metrics.isRainingNow) ? 'bold' : 'normal'}
                         fontFamily="Plus Jakarta Sans, sans-serif"
                       >
-                        {municipality.nombre}
+                        {isLiveNowLayer && metrics.isRainingNow
+                          ? `${municipality.nombre} (${metrics.currentPrecipitationMm}mm)`
+                          : municipality.nombre}
                       </text>
                     </g>
                   )}
@@ -647,6 +725,16 @@ export const SATPMap: React.FC<SATPMapProps> = ({
               </span>
             </div>
             <div className="text-[11px] text-slate-300 space-y-0.5 font-mono">
+              {hoveredStatus.metrics.isRainingNow ? (
+                <div className="px-2 py-1 mb-1 rounded bg-cyan-950/90 border border-cyan-500/60 text-cyan-200 font-bold">
+                  🌧️ LLOVIENDO AHORA: {hoveredStatus.metrics.currentConditionLabel} ({hoveredStatus.metrics.currentPrecipitationMm} mm · Ráf. {hoveredStatus.metrics.currentWindGusts} km/h)
+                </div>
+              ) : (
+                <div className="text-slate-300 pb-0.5 border-b border-slate-800/80 mb-1">
+                  Ahora ({hoveredStatus.metrics.currentObservedTime}):{' '}
+                  <span className="text-emerald-300 font-semibold">{hoveredStatus.metrics.currentConditionLabel}</span> (Sin lluvia)
+                </div>
+              )}
               <div>
                 Fuente 24h:{' '}
                 {hoveredStatus.fieldReport ? (

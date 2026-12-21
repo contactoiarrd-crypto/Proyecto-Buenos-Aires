@@ -35,7 +35,8 @@ import {
   Droplets,
   Wind,
   FileText,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Radio
 } from 'lucide-react';
 
 export default function App() {
@@ -142,7 +143,7 @@ export default function App() {
     if (!selectedStatus) return;
     setIsApiInspectorOpen(true);
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${selectedStatus.municipality.lat}&longitude=${selectedStatus.municipality.lon}&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${selectedStatus.municipality.lat}&longitude=${selectedStatus.municipality.lon}&current=precipitation,rain,showers,weather_code,wind_gusts_10m,temperature_2m&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
       const res = await fetch(url);
       const data = await res.json();
       setRawApiSample(data);
@@ -163,6 +164,7 @@ export default function App() {
   // Conteos de alertas y origen de datos en los 135 municipios
   const alertCount = useMemo(() => {
     const localCount = statuses.filter(s => Boolean(s.fieldReport)).length;
+    const rainingNowCount = statuses.filter(s => s.metrics.isRainingNow).length;
     return {
       rojo: statuses.filter(s => s.risk.level === 'ROJO').length,
       naranja: statuses.filter(s => s.risk.level === 'NARANJA').length,
@@ -172,7 +174,8 @@ export default function App() {
       porViento: statuses.filter(s => s.risk.riskTrigger === 'EÓLICO (VIENTO)').length,
       combinado: statuses.filter(s => s.risk.riskTrigger === 'COMBINADO (LLUVIA + VIENTO)').length,
       localCount,
-      openMeteoCount: statuses.length - localCount
+      openMeteoCount: statuses.length - localCount,
+      rainingNowCount
     };
   }, [statuses]);
 
@@ -294,7 +297,21 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg">
-                <div className="flex items-center gap-1 px-2 text-slate-400 text-[11px]">
+                <button
+                  onClick={() => setMapLayer('live_now')}
+                  className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5 ${
+                    mapLayer === 'live_now'
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'text-cyan-300 hover:text-white bg-cyan-950/60 border border-cyan-800/70'
+                  }`}
+                >
+                  {alertCount.rainingNowCount > 0 && (
+                    <span className={`w-2 h-2 rounded-full animate-pulse ${mapLayer === 'live_now' ? 'bg-slate-950' : 'bg-cyan-400'}`} />
+                  )}
+                  <Radio className="w-3 h-3" />
+                  <span>Lloviendo Ahora ({alertCount.rainingNowCount})</span>
+                </button>
+                <div className="flex items-center gap-1 px-1.5 text-slate-400 text-[11px]">
                   <History className="w-3.5 h-3.5 text-sky-400" />
                   <span>Obs:</span>
                 </div>
@@ -394,6 +411,109 @@ export default function App() {
           <>
             {activeTab === 'tablero' && (
               <div className="flex flex-col gap-4">
+                {/* Resumen en Tiempo Real: ¿Dónde está lloviendo EN ESTE MOMENTO ACTUAL? */}
+                {(() => {
+                  const rainingNow = statuses
+                    .filter((s) => s.metrics.isRainingNow)
+                    .sort((a, b) => {
+                      if (b.metrics.currentPrecipitationMm !== a.metrics.currentPrecipitationMm) {
+                        return b.metrics.currentPrecipitationMm - a.metrics.currentPrecipitationMm;
+                      }
+                      return b.metrics.currentWeatherCode - a.metrics.currentWeatherCode;
+                    });
+                  const sampleTime = statuses[0]?.metrics.currentObservedTime || lastFetchTime;
+
+                  return (
+                    <div
+                      className={`rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg border ${
+                        rainingNow.length > 0
+                          ? 'bg-cyan-950/45 border-cyan-500/70'
+                          : 'bg-slate-900/95 border-emerald-800/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                            rainingNow.length > 0
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+                              : 'bg-emerald-950 border-emerald-700 text-emerald-400'
+                          }`}
+                        >
+                          <Radio className={`w-4 h-4 ${rainingNow.length > 0 ? 'animate-pulse' : ''}`} />
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-extrabold text-white uppercase tracking-wide flex items-center gap-1.5">
+                              {rainingNow.length > 0 && (
+                                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse inline-block" />
+                              )}
+                              <span>¿Dónde está lloviendo en este momento?</span>
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono text-xs font-bold border ${
+                                rainingNow.length > 0
+                                  ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              }`}
+                            >
+                              {rainingNow.length} de {statuses.length} municipios
+                            </span>
+                            {sampleTime && (
+                              <span className="text-[10px] font-mono text-slate-400">
+                                Tiempo actual Open-Meteo ({sampleTime})
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-300 mt-0.5">
+                            {rainingNow.length > 0
+                              ? `Precipitación activa ahora en ${rainingNow
+                                  .slice(0, 4)
+                                  .map((r) => `${r.municipality.nombre} (${r.metrics.currentConditionLabel})`)
+                                  .join(', ')}${rainingNow.length > 4 ? ` y ${rainingNow.length - 4} más.` : '.'}`
+                              : 'Sin precipitaciones activas en este momento en ninguno de los 135 municipios de la Provincia de Buenos Aires.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {rainingNow.slice(0, 6).map((item) => (
+                          <button
+                            key={item.municipality.id}
+                            onClick={() => {
+                              handleSelectMunicipality(item);
+                              setMapLayer('live_now');
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-xs font-mono flex items-center gap-1.5 transition-all cursor-pointer ${
+                              selectedStatus?.municipality.id === item.municipality.id
+                                ? 'bg-cyan-500 text-slate-950 border-cyan-300 font-bold'
+                                : 'bg-slate-950/90 hover:bg-cyan-950 text-cyan-100 border-cyan-700/70'
+                            }`}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                            <span>{item.municipality.nombre}</span>
+                            <span className={selectedStatus?.municipality.id === item.municipality.id ? 'text-slate-900 font-bold' : 'text-cyan-300 font-bold'}>
+                              {item.metrics.currentPrecipitationMm} mm
+                            </span>
+                            <span className="text-[10px] opacity-80 hidden sm:inline">
+                              · {item.metrics.currentConditionLabel}
+                            </span>
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => setMapLayer('live_now')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            mapLayer === 'live_now'
+                              ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                              : 'bg-slate-950 hover:bg-slate-800 text-cyan-300 border-cyan-700/60'
+                          }`}
+                        >
+                          Ver en Mapa
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Resumen Rápido Instantáneo: ¿Dónde hay lluvia en las últimas 24 hs? */}
                 {(() => {
                   const rainy24h = statuses
@@ -468,7 +588,7 @@ export default function App() {
                   );
                 })()}
 
-                {/* Grid 3 Columnas: Mapa Vectorial (Izq) + Listado Rápido Lluvia 24h (Centro) + Diagnóstico Municipio (Der) */}
+                {/* Grid 3 Columnas: Mapa Vectorial (Izq) + Listado Rápido Lluvia Ahora/24h (Centro) + Diagnóstico Municipio (Der) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
                   <div className="lg:col-span-5 h-[560px]">
                     <SATPMap
@@ -486,6 +606,7 @@ export default function App() {
                       selectedStatus={selectedStatus}
                       onSelectMunicipality={handleSelectMunicipality}
                       onSwitchToObserved24hLayer={() => setMapLayer('observed_24h')}
+                      onSwitchToLiveNowLayer={() => setMapLayer('live_now')}
                       onOpenExcelModal={() => setIsExcelModalOpen(true)}
                     />
                   </div>
@@ -586,7 +707,7 @@ export default function App() {
                 Respuesta Cruda Oficial · {selectedStatus?.municipality.nombre}
               </h3>
               <p className="text-xs text-slate-400 mt-1 font-mono break-all">
-                URL consultada: <a href={`https://api.open-meteo.com/v1/forecast?latitude=${selectedStatus?.municipality.lat}&longitude=${selectedStatus?.municipality.lon}&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline inline-flex items-center gap-1">
+                URL consultada: <a href={`https://api.open-meteo.com/v1/forecast?latitude=${selectedStatus?.municipality.lat}&longitude=${selectedStatus?.municipality.lon}&current=precipitation,rain,showers,weather_code,wind_gusts_10m,temperature_2m&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline inline-flex items-center gap-1">
                   https://api.open-meteo.com/v1/forecast?latitude={selectedStatus?.municipality.lat}&longitude={selectedStatus?.municipality.lon}...
                   <ExternalLink className="w-3 h-3" />
                 </a>

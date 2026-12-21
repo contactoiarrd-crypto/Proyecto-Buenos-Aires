@@ -310,9 +310,32 @@ export function evaluateRisk(metrics: WeatherMetrics): RiskEvaluation {
   };
 }
 
+// Decodifica el código meteorológico WMO de Open-Meteo para identificar lluvia/tormenta activa en el momento
+export function decodeWeatherCode(code: number): { label: string; isPrecipitating: boolean } {
+  if (code === 0) return { label: 'Despejado', isPrecipitating: false };
+  if (code === 1) return { label: 'Mayormente despejado', isPrecipitating: false };
+  if (code === 2) return { label: 'Parcialmente nublado', isPrecipitating: false };
+  if (code === 3) return { label: 'Nublado', isPrecipitating: false };
+  if (code === 45 || code === 48) return { label: 'Niebla / Neblina', isPrecipitating: false };
+  if (code === 51) return { label: 'Llovizna débil', isPrecipitating: true };
+  if (code === 53) return { label: 'Llovizna moderada', isPrecipitating: true };
+  if (code === 55 || code === 56 || code === 57) return { label: 'Llovizna intensa', isPrecipitating: true };
+  if (code === 61) return { label: 'Lluvia débil', isPrecipitating: true };
+  if (code === 63) return { label: 'Lluvia moderada', isPrecipitating: true };
+  if (code === 65 || code === 66 || code === 67) return { label: 'Lluvia fuerte', isPrecipitating: true };
+  if (code === 71 || code === 73 || code === 75 || code === 77) return { label: 'Nieve / Aguanieve', isPrecipitating: true };
+  if (code === 80) return { label: 'Chaparrones débiles', isPrecipitating: true };
+  if (code === 81) return { label: 'Chaparrones moderados', isPrecipitating: true };
+  if (code === 82) return { label: 'Chaparrones intensos', isPrecipitating: true };
+  if (code === 95) return { label: 'Tormenta eléctrica', isPrecipitating: true };
+  if (code === 96 || code === 99) return { label: 'Tormenta severa / Granizo', isPrecipitating: true };
+  return { label: 'Sin precipitaciones', isPrecipitating: false };
+}
+
 // Procesa respuesta cruda de Open-Meteo
 export function processOpenMeteoResponse(municipality: Municipality, raw: any): MunicipalityStatus {
   const hourly = raw?.hourly;
+  const current = raw?.current;
   const times: string[] = hourly?.time || [];
   const precip: number[] = hourly?.precipitation || [];
   const probs: number[] = hourly?.precipitation_probability || [];
@@ -432,7 +455,56 @@ export function processOpenMeteoResponse(municipality: Municipality, raw: any): 
     if (pt.precipitationProbability > maxProb) maxProb = pt.precipitationProbability;
   });
 
+  // --- CONDICIÓN EN TIEMPO REAL (MOMENTO ACTUAL) ---
+  const currentCode = Number(current?.weather_code ?? 0);
+  const decodedCurrent = decodeWeatherCode(currentCode);
+  const currentPrecipRaw = Number(
+    current?.precipitation ??
+      Math.max(Number(current?.rain ?? 0), Number(current?.showers ?? 0)) ??
+      hourlyPoints[47]?.precipitation ??
+      0
+  );
+  const currentPrecipitationMm = Math.round(currentPrecipRaw * 10) / 10;
+  const isRainingNow =
+    currentPrecipitationMm > 0 ||
+    Number(current?.rain ?? 0) > 0 ||
+    Number(current?.showers ?? 0) > 0 ||
+    decodedCurrent.isPrecipitating;
+
+  const currentConditionLabel = isRainingNow
+    ? decodedCurrent.isPrecipitating
+      ? decodedCurrent.label
+      : currentPrecipitationMm >= 5
+      ? 'Lluvia fuerte'
+      : currentPrecipitationMm >= 1.5
+      ? 'Lluvia moderada'
+      : 'Lluvia débil'
+    : decodedCurrent.label;
+
+  const currentWindGusts = Math.round(Number(current?.wind_gusts_10m ?? hourlyPoints[47]?.windGusts ?? 0) * 10) / 10;
+  const currentTempC =
+    current?.temperature_2m !== undefined && current?.temperature_2m !== null
+      ? Math.round(Number(current.temperature_2m) * 10) / 10
+      : undefined;
+
+  let currentObservedTime = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  if (current?.time) {
+    try {
+      const cd = new Date(current.time);
+      currentObservedTime = `${cd.getHours().toString().padStart(2, '0')}:${cd.getMinutes().toString().padStart(2, '0')} hs`;
+    } catch {
+      currentObservedTime = String(current.time);
+    }
+  }
+
   const metrics: WeatherMetrics = {
+    isRainingNow,
+    currentPrecipitationMm,
+    currentWeatherCode: currentCode,
+    currentConditionLabel,
+    currentWindGusts,
+    currentTempC,
+    currentObservedTime,
     rainPast24h,
     rainPast48h,
     peakPast24h: Math.round(peakPast24h * 10) / 10,
@@ -549,7 +621,7 @@ export async function fetchAll135LiveMunicipalities(
     const chunk = municipalities.slice(i, i + batchSize);
     const lats = chunk.map(m => m.lat).join(',');
     const lons = chunk.map(m => m.lon).join(',');
-    const url = `${OPEN_METEO_URL}?latitude=${lats}&longitude=${lons}&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
+    const url = `${OPEN_METEO_URL}?latitude=${lats}&longitude=${lons}&current=precipitation,rain,showers,weather_code,wind_gusts_10m,temperature_2m&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
 
     const promise = fetch(url)
       .then(async (r) => {
@@ -583,7 +655,7 @@ export async function fetchAll135LiveMunicipalities(
 
 // Consulta directa individual
 export async function fetchMunicipalityWeather(municipality: Municipality): Promise<MunicipalityStatus> {
-  const url = `${OPEN_METEO_URL}?latitude=${municipality.lat}&longitude=${municipality.lon}&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
+  const url = `${OPEN_METEO_URL}?latitude=${municipality.lat}&longitude=${municipality.lon}&current=precipitation,rain,showers,weather_code,wind_gusts_10m,temperature_2m&hourly=precipitation,precipitation_probability,wind_gusts_10m&past_hours=48&forecast_hours=72&timezone=America%2FArgentina%2FBuenos_Aires`;
 
   const resp = await fetch(url);
   if (!resp.ok) {

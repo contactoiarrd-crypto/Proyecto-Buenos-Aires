@@ -13,7 +13,8 @@ import {
   Edit3,
   Check,
   RotateCcw,
-  Radio
+  Radio,
+  CloudRain
 } from 'lucide-react';
 
 interface MunicipalityDetailProps {
@@ -232,6 +233,52 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
           </div>
         </form>
       )}
+
+      {/* ESTADO EN TIEMPO REAL (MOMENTO ACTUAL) */}
+      <div
+        className={`rounded-xl border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+          metrics.isRainingNow
+            ? 'bg-cyan-950/60 border-cyan-500/70 text-cyan-100 shadow-md'
+            : 'bg-slate-900/90 border-slate-800 text-slate-300'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          {metrics.isRainingNow ? (
+            <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shrink-0" />
+          ) : (
+            <CloudRain className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          )}
+          <div>
+            <span
+              className={`font-bold uppercase tracking-wide text-[11px] ${
+                metrics.isRainingNow ? 'text-cyan-300' : 'text-slate-300'
+              }`}
+            >
+              {metrics.isRainingNow ? 'Lloviendo en este momento' : 'Momento Actual (Tiempo Real)'}
+            </span>
+            <div className="text-[11px] text-slate-200 flex flex-wrap items-center gap-1.5 mt-0.5">
+              <strong className={metrics.isRainingNow ? 'text-white' : 'text-emerald-300'}>
+                {metrics.currentConditionLabel}
+              </strong>
+              <span>·</span>
+              <span className="font-mono">
+                {metrics.isRainingNow ? `${metrics.currentPrecipitationMm} mm ahora` : 'Sin lluvia ahora'}
+              </span>
+              <span>·</span>
+              <span className="font-mono text-slate-300">Ráf. {metrics.currentWindGusts} km/h</span>
+              {metrics.currentTempC !== undefined && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono text-slate-300">{metrics.currentTempC}°C</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+          Act. {metrics.currentObservedTime} · Open-Meteo
+        </span>
+      </div>
 
       {/* BLOQUE 1: DIAGNÓSTICO CLARO DE LO QUE SUCEDIÓ EN LAS ÚLTIMAS 24 HORAS */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-2.5">

@@ -20,6 +20,15 @@ export interface HourlyPoint {
 }
 
 export interface WeatherMetrics {
+  // Condición en tiempo real (Momento actual)
+  isRainingNow: boolean;
+  currentPrecipitationMm: number;
+  currentWeatherCode: number;
+  currentConditionLabel: string;
+  currentWindGusts: number;
+  currentTempC?: number;
+  currentObservedTime: string;
+
   // Observación retrospectiva (Historial)
   rainPast24h: number;
   rainPast48h: number;
@@ -82,6 +91,7 @@ export interface MunicipalityStatus {
 }
 
 export type MapLayerMode = 
+  | 'live_now'
   | 'forecast_24h' 
   | 'forecast_48h' 
   | 'forecast_72h' 
